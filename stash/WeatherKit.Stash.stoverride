@@ -1,0 +1,65 @@
+name: " WeatherKit for Stash（依地區自動選源・臺灣官方空品網）"
+desc: |-
+  Stash 專用 WeatherKit 覆寫：
+  1. 依地區自動選擇空氣品質資料來源
+  2. 臺灣（TW）自動串接環境部「空氣品質監測網」（airtw.moenv.gov.tw，免 API Key；亦支援選填 data.moenv.gov.tw API Key）
+  3. 中國大陸（CN）自動補齊污染物並依演算法計算 AQI；香港/澳門自動選用和風天氣；其他地區保留 WeatherKit 原生當地標準
+  4. 解鎖完整 WeatherKit 功能、下一小時降水與天氣預警
+openUrl: "http://boxjs.com/#/app/iRingo.WeatherKit"
+author: "MbaoWang (based on iRingo WeatherKit)"
+homepage: "https://github.com/MbaoWang/WeatherKit_Mbao"
+icon: "https://developer.apple.com/assets/elements/icons/weatherkit/weatherkit-128x128.png"
+category: "WeatherKit"
+
+rules:
+  - DOMAIN,weather-analytics-events.apple.com,REJECT-DROP
+  - DOMAIN-SUFFIX,tthr.apple.com,REJECT-DROP
+  - DOMAIN,tether.edge.apple,REJECT-DROP
+  - AND,((OR,((IP-ASN,714,no-resolve),(IP-ASN,6185,no-resolve))),(PROTOCOL,QUIC)),REJECT-DROP
+
+http:
+  mitm:
+    - "weatherkit.apple.com"
+  script:
+    - match: ^https?:\/\/weatherkit\.apple\.com\/api\/v1\/availability\/
+      name: WeatherKit.api.v1.availability.response
+      type: response
+      require-body: true
+      argument: "Storage=Argument&LogLevel=WARN"
+    - match: ^https?:\/\/weatherkit\.apple\.com\/api\/v1\/airQualityScale\/
+      name: WeatherKit.api.v1.airQualityScale.request
+      type: request
+      argument: "Storage=Argument&LogLevel=WARN"
+    - match: ^https?:\/\/weatherkit\.apple\.com\/api\/v1\/weatherAlerts\?[^#]*&ids=[^&#]*-[0-9]{9}(?:&|$)
+      name: WeatherKit.api.v1.weatherAlerts.request
+      type: request
+      argument: "Storage=Argument&WeatherAlerts.Provider=QWeatherWeb&LogLevel=WARN"
+    - match: ^https?:\/\/weatherkit\.apple\.com\/api\/v1\/weatherAlerts\?[^#]*&ids=-?[0-9]+(?:\.[0-9]+)?,-?[0-9]+(?:\.[0-9]+)?(?:&|$)
+      name: WeatherKit.api.v1.weatherAlerts.request
+      type: request
+      argument: "Storage=Argument&WeatherAlerts.Provider=QWeatherWeb&LogLevel=WARN"
+    - match: ^https?:\/\/weatherkit\.apple\.com\/api\/v2\/weather\/
+      name: WeatherKit.api.v2.weather.response
+      type: response
+      require-body: true
+      binary-mode: true
+      # 常用自訂參數說明（用 & 連接）：
+      # - AirQuality.Auto.Regions=TW:MOENV,CN:ColorfulClouds,HK:QWeather,MO:QWeather（可增刪任意國家代碼，例如加 ,JP:WAQI 或 ,US:WeatherKit）
+      # - API.MOENV.Token=你的環境部開放資料APIKey（留空則自動使用免金鑰的官方空氣品質監測網 airtw.moenv.gov.tw）
+      # - AirQuality.Calculate.Algorithm=EU_EAQI（可改 WAQI_InstantCast_US / UBA / HK_AQHI 等）
+      # - LogLevel=INFO（除錯時可改為 INFO 或 DEBUG 查看測站與選源紀錄）
+      argument: "Storage=Argument&AirQuality.Current.Pollutants.Provider=Auto&AirQuality.Current.Index.Provider=Auto&AirQuality.Comparison.Yesterday.IndexProvider=Auto&AirQuality.Auto.Regions=TW:MOENV,CN:ColorfulClouds,HK:QWeather,MO:QWeather&LogLevel=WARN"
+
+script-providers:
+  WeatherKit.api.v1.availability.response:
+    url: https://github.com/MbaoWang/WeatherKit_Mbao/releases/latest/download/response.bundle.js
+    interval: 86400
+  WeatherKit.api.v1.airQualityScale.request:
+    url: https://github.com/MbaoWang/WeatherKit_Mbao/releases/latest/download/request.bundle.js
+    interval: 86400
+  WeatherKit.api.v1.weatherAlerts.request:
+    url: https://github.com/MbaoWang/WeatherKit_Mbao/releases/latest/download/request.bundle.js
+    interval: 86400
+  WeatherKit.api.v2.weather.response:
+    url: https://github.com/MbaoWang/WeatherKit_Mbao/releases/latest/download/response.bundle.js
+    interval: 86400

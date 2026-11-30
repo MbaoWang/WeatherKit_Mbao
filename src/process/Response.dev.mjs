@@ -2,6 +2,7 @@ import { Console, Storage } from "@nsnanocat/util";
 import * as flatbuffers from "flatbuffers";
 import AirQuality from "../class/AirQuality.mjs";
 import ColorfulClouds from "../class/ColorfulClouds.mjs";
+import MOENV from "../class/MOENV.mjs";
 import MatchEnum from "../class/MatchEnum.mjs";
 import QWeather from "../class/QWeather.mjs";
 import WAQI from "../class/WAQI.mjs";
@@ -12,6 +13,7 @@ import database from "../function/database.mjs";
 import mergeWeatherKitAvailability from "../function/mergeWeatherKitAvailability.mjs";
 import parseWeatherKitURL from "../function/parseWeatherKitURL.mjs";
 import providerNameToLogo from "../function/providerNameToLogo.mjs";
+import resolveAirQualityProvider from "../function/resolveAirQualityProvider.mjs";
 import setENV from "../function/setENV.mjs";
 /***************** Processing *****************/
 export async function Response($request, $response) {
@@ -113,9 +115,12 @@ export async function Response($request, $response) {
                                 }
                                 const enviroments = {
                                     colorfulClouds: new ColorfulClouds(providerParameters, Settings?.API?.ColorfulClouds?.Token || "Y2FpeXVuX25vdGlmeQ=="),
+                                    moenv: new MOENV(providerParameters, Settings?.API?.MOENV?.Token),
                                     qWeather: new QWeather(providerParameters, Settings?.API?.QWeather?.Token || "bdd98ec1d87747f3a2e8b1741a5af796", Settings?.API?.QWeather?.Host),
                                     waqi: new WAQI(parameters, Settings?.API?.WAQI?.Token),
                                     country: parameters.country,
+                                    latitude: parameters.latitude,
+                                    longitude: parameters.longitude,
                                 };
 
                                 await Promise.all(
@@ -413,26 +418,79 @@ async function InjectWeatherAlerts(weatherAlerts, Settings, enviroments) {
  * @param {any} enviroments - 各数据源实例与定位信息
  * @returns {Promise<any>} 合并后的空气质量对象
  */
-async function InjectAirQuality(airQuality, Settings, Caches, enviroments) {
+export async function InjectAirQuality(airQuality, Settings, Caches, enviroments) {
     // Step1. 修复污染物单位
     // Step 1. Fix pollutant units.
     airQuality = AirQuality.FixPollutantsUnits(airQuality);
 
+    // Step1.5. 依地區與設定自動解析空氣品質資料來源（例如臺灣自動選擇環境部空氣品質監測網 MOENV）
+    const resolved = resolveAirQualityProvider({
+        country: enviroments.country,
+        latitude: enviroments.latitude,
+        longitude: enviroments.longitude,
+        Settings,
+        airQuality,
+    });
+    Console.info("InjectAirQuality", `region=${resolved.region || "UNKNOWN"} pollutants=${resolved.pollutantsProvider} index=${resolved.indexProvider} comparison=${resolved.comparisonProvider} forceReplace=${resolved.forceReplace}`);
+
+    if (resolved.keepNative) {
+        Console.info("InjectAirQuality", "keepNative enabled for region, preserving original WeatherKit airQuality");
+        return airQuality;
+    }
+
+    if (resolved.forceReplace && resolved.indexProvider === "MOENV" && enviroments.moenv) {
+        const moenvCurrent = await enviroments.moenv.CurrentAirQuality();
+        if (moenvCurrent?.metadata && !moenvCurrent.metadata.temporarilyUnavailable) {
+            let previousDayComparison = AirQuality.Config.CompareCategoryIndexes.UNKNOWN;
+            if (resolved.comparisonProvider === "MOENV") {
+                const moenvYesterday = await enviroments.moenv.YesterdayAirQuality();
+                if (moenvYesterday?.metadata && !moenvYesterday.metadata.temporarilyUnavailable) {
+                    previousDayComparison = AirQuality.CompareCategoryIndexes(moenvCurrent.categoryIndex, moenvYesterday.categoryIndex);
+                }
+            }
+            if (previousDayComparison === AirQuality.Config.CompareCategoryIndexes.UNKNOWN) {
+                previousDayComparison = airQuality?.previousDayComparison ?? AirQuality.Config.CompareCategoryIndexes.UNKNOWN;
+            }
+
+            const baseMetadata = airQuality?.metadata ? { ...airQuality.metadata } : {};
+            delete baseMetadata.providerLogo;
+
+            airQuality = {
+                ...airQuality,
+                ...moenvCurrent,
+                metadata: {
+                    ...baseMetadata,
+                    ...moenvCurrent.metadata,
+                },
+                pollutants: AirQuality.ConvertPollutants(moenvCurrent, moenvCurrent, false, moenvCurrent, Settings) ?? moenvCurrent.pollutants ?? [],
+                previousDayComparison,
+            };
+            Console.debug(`airQuality (MOENV): ${JSON.stringify(airQuality, null, 2)}`);
+            return airQuality;
+        }
+        Console.warn("InjectAirQuality", "MOENV temporarily unavailable, falling back to original WeatherKit/fallback flow");
+    }
+
     // Step2. 判断原始污染物是否为空，并在需要时注入污染物数据
     const isPollutantEmpty = !Array.isArray(airQuality?.pollutants) || airQuality.pollutants.length === 0;
-    const injectedPollutants = isPollutantEmpty ? await InjectPollutants(Settings, enviroments) : airQuality;
+    const injectedPollutants = isPollutantEmpty ? await InjectPollutants(Settings, enviroments, resolved.pollutantsProvider) : airQuality;
     const needPollutants = isPollutantEmpty && !!(injectedPollutants?.metadata && !injectedPollutants.metadata.temporarilyUnavailable);
 
-    // Step3. 根据污染物补齐情况与替换配置，决定是否注入 AQI 指数
-    const needInjectIndex = needPollutants || Settings?.AirQuality?.Current?.Index?.Replace?.some(scaleName => AirQuality.ScaleMatches(airQuality?.scale, scaleName));
-    const injectedIndex = needInjectIndex ? await InjectIndex(injectedPollutants, Settings, enviroments) : injectedPollutants;
+    // Step3. 根据污染物补齐情况、地区强制替换策略与替换配置，决定是否注入 AQI 指数
+    const isWeatherKitUnavailable = !airQuality || airQuality?.metadata?.temporarilyUnavailable || !Number.isFinite(airQuality?.index);
+    const needInjectIndex =
+        (resolved.forceReplace && resolved.indexProvider !== "MOENV") ||
+        needPollutants ||
+        isWeatherKitUnavailable ||
+        Settings?.AirQuality?.Current?.Index?.Replace?.some(scaleName => AirQuality.ScaleMatches(airQuality?.scale, scaleName));
+    const injectedIndex = needInjectIndex ? await InjectIndex(injectedPollutants, Settings, enviroments, resolved.indexProvider) : injectedPollutants;
 
     // Step4. 计算昨日对比是否需要重算；若未知则注入昨日对比结果
     const weatherKitComparison = airQuality?.previousDayComparison ?? AirQuality.Config.CompareCategoryIndexes.UNKNOWN;
     const previousDayComparison = needInjectIndex && Settings?.AirQuality?.Comparison?.ReplaceWhenCurrentChange ? AirQuality.Config.CompareCategoryIndexes.UNKNOWN : weatherKitComparison;
     const needInjectComparison = previousDayComparison === AirQuality.Config.CompareCategoryIndexes.UNKNOWN;
-    const currentIndexProvider = needInjectIndex ? Settings?.AirQuality?.Current?.Index?.Provider : "WeatherKit";
-    const injectedComparison = needInjectComparison ? await InjectComparison(injectedIndex, currentIndexProvider, Settings, Caches, enviroments) : { ...injectedIndex, previousDayComparison: weatherKitComparison };
+    const currentIndexProvider = needInjectIndex ? resolved.indexProvider : "WeatherKit";
+    const injectedComparison = needInjectComparison ? await InjectComparison(injectedIndex, currentIndexProvider, Settings, Caches, enviroments, resolved.comparisonProvider) : { ...injectedIndex, previousDayComparison: weatherKitComparison };
 
     // Step5. 收集各阶段元数据，拼接最终 providerName 展示文案
     const weatherKitMetadata = airQuality?.metadata;
@@ -465,10 +523,16 @@ async function InjectAirQuality(airQuality, Settings, Caches, enviroments) {
     return airQuality;
 }
 
-async function InjectPollutants(Settings, enviroments) {
+async function InjectPollutants(Settings, enviroments, providerOverride) {
     Console.info("☑️ InjectPollutants");
+    const provider = providerOverride ?? Settings?.AirQuality?.Current?.Pollutants?.Provider;
 
-    switch (Settings?.AirQuality?.Current?.Pollutants?.Provider) {
+    switch (provider) {
+        case "MOENV": {
+            const currentAirQuality = await enviroments.moenv.CurrentAirQuality();
+            Console.info("✅ InjectPollutants");
+            return currentAirQuality;
+        }
         case "QWeather": {
             const currentAirQuality = await enviroments.qWeather.CurrentAirQuality();
             Console.info("✅ InjectPollutants");
@@ -488,12 +552,19 @@ async function InjectPollutants(Settings, enviroments) {
  * @param {any} airQuality - 空气质量数据对象
  * @param {import('./types').Settings} Settings - 设置对象
  * @param {any} enviroments - 环境变量
+ * @param {string} [providerOverride] - 經地區自動解析後的資料來源
  * @returns {Promise<any>} 注入后的空气质量数据
  */
-async function InjectIndex(airQuality, Settings, enviroments) {
+async function InjectIndex(airQuality, Settings, enviroments, providerOverride) {
     Console.info("☑️ InjectIndex");
+    const provider = providerOverride ?? Settings?.AirQuality?.Current?.Index?.Provider;
 
-    switch (Settings?.AirQuality?.Current?.Index?.Provider) {
+    switch (provider) {
+        case "MOENV": {
+            const currentAirQuality = await enviroments.moenv.CurrentAirQuality();
+            Console.info("✅ InjectIndex");
+            return currentAirQuality;
+        }
         case "QWeather": {
             const currentAirQuality = await enviroments.qWeather.CurrentAirQuality(Settings.AirQuality.Current.Index.ForceCNPrimaryPollutants);
             Console.info("✅ InjectIndex");
@@ -501,7 +572,7 @@ async function InjectIndex(airQuality, Settings, enviroments) {
         }
         case "ColorfulCloudsUS":
         case "ColorfulCloudsCN": {
-            const currentAirQuality = await enviroments.colorfulClouds.CurrentAirQuality(Settings.AirQuality.Current.Index.Provider === "ColorfulCloudsUS", Settings.AirQuality.Current.Index.ForceCNPrimaryPollutants);
+            const currentAirQuality = await enviroments.colorfulClouds.CurrentAirQuality(provider === "ColorfulCloudsUS", Settings.AirQuality.Current.Index.ForceCNPrimaryPollutants);
             Console.info("✅ InjectIndex");
             return currentAirQuality;
         }
@@ -511,7 +582,6 @@ async function InjectIndex(airQuality, Settings, enviroments) {
             Console.info("✅ InjectIndex");
             return currentAirQuality;
         }
-        // TODO
         case "WAQI": {
             if (Settings?.API?.WAQI?.Token) {
                 return await enviroments.waqi.AQI2();
@@ -531,10 +601,11 @@ async function InjectIndex(airQuality, Settings, enviroments) {
     }
 }
 
-async function InjectComparison(airQuality, currentIndexProvider, Settings, Caches, enviroments) {
+async function InjectComparison(airQuality, currentIndexProvider, Settings, Caches, enviroments, providerOverride) {
     Console.info("☑️ InjectComparison");
 
     const { UNKNOWN } = AirQuality.Config.CompareCategoryIndexes;
+    const comparisonProvider = providerOverride ?? Settings?.AirQuality?.Comparison?.Yesterday?.IndexProvider;
 
     /**
      * HJ 633—2012
@@ -571,16 +642,17 @@ async function InjectComparison(airQuality, currentIndexProvider, Settings, Cach
      * [Technical Assistance Document for the Reporting of Daily Air Quality – the Air Quality Index (AQI)]{@link https://www.airnow.gov/sites/default/files/2020-05/aqi-technical-assistance-document-sept2018.pdf}
      */
     const isEPA454_B18007 = currentIndexProvider => {
-        Console.info("☑️ isHJ6332012", `currentIndexProvider: ${currentIndexProvider}`);
+        Console.info("☑️ isEPA454_B18007", `currentIndexProvider: ${currentIndexProvider}`);
 
         switch (currentIndexProvider) {
+            case "MOENV":
             case "WAQI":
             case "ColorfulCloudsUS": {
-                Console.info("✅ isHJ6332012", true);
+                Console.info("✅ isEPA454_B18007", true);
                 return true;
             }
             default: {
-                Console.info("✅ isHJ6332012", false);
+                Console.info("✅ isEPA454_B18007", false);
                 return false;
             }
         }
@@ -696,7 +768,28 @@ async function InjectComparison(airQuality, currentIndexProvider, Settings, Cach
         };
     };
 
-    switch (Settings?.AirQuality?.Comparison?.Yesterday?.IndexProvider) {
+    switch (comparisonProvider) {
+        case "MOENV": {
+            const yesterdayMoenv = await enviroments.moenv.YesterdayAirQuality();
+            if (!yesterdayMoenv.metadata.temporarilyUnavailable) {
+                const currentCategoryIndex = isEPA454_B18007(currentIndexProvider) ? airQuality?.categoryIndex : (await enviroments.moenv.CurrentAirQuality())?.categoryIndex;
+                const comparisonAirQuality = {
+                    ...yesterdayMoenv,
+                    metadata: {
+                        ...yesterdayMoenv.metadata,
+                        providerName: `指數：${yesterdayMoenv.metadata.providerName}`,
+                        temporarilyUnavailable: false,
+                    },
+                    previousDayComparison: AirQuality.CompareCategoryIndexes(currentCategoryIndex, yesterdayMoenv.categoryIndex),
+                };
+                Console.info("✅ InjectComparison (MOENV)");
+                return comparisonAirQuality;
+            }
+            Console.warn("InjectComparison", "MOENV yesterday data unavailable, falling back to ColorfulCloudsUS");
+            const fallbackComparison = await colorfulCloudsComparison(true, isEPA454_B18007(currentIndexProvider) ? airQuality?.categoryIndex : undefined);
+            Console.info("✅ InjectComparison");
+            return fallbackComparison;
+        }
         case "Calculate": {
             const algorithm = AirQuality.chooseAlogrithm(airQuality, Settings);
             const PollutantsProvider = Settings?.AirQuality?.Comparison?.Yesterday?.PollutantsProvider;
@@ -724,13 +817,13 @@ async function InjectComparison(airQuality, currentIndexProvider, Settings, Cach
         }
         case "ColorfulCloudsCN": {
             // Use injected AQI or ColorfulClouds AQI depends on data source
-            const comparisonAirQuality = colorfulCloudsComparison(false, isHJ6332012(currentIndexProvider, airQuality?.scale, Settings) ? airQuality?.categoryIndex : undefined);
+            const comparisonAirQuality = await colorfulCloudsComparison(false, isHJ6332012(currentIndexProvider, airQuality?.scale, Settings) ? airQuality?.categoryIndex : undefined);
             Console.info("✅ InjectComparison");
             return comparisonAirQuality;
         }
         case "ColorfulCloudsUS":
         default: {
-            const comparisonAirQuality = colorfulCloudsComparison(true, isEPA454_B18007(currentIndexProvider) ? airQuality?.categoryIndex : undefined);
+            const comparisonAirQuality = await colorfulCloudsComparison(true, isEPA454_B18007(currentIndexProvider) ? airQuality?.categoryIndex : undefined);
             Console.info("✅ InjectComparison");
             return comparisonAirQuality;
         }

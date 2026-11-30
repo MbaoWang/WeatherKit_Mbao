@@ -6,6 +6,7 @@ on:
 permissions:
   actions: read
   contents: read
+  packages: read
 
 jobs:
   build:
@@ -15,7 +16,7 @@ jobs:
         uses: actions/checkout@main
         with:
           submodules: recursive
-          token: ${{ secrets.SUBMODULE_TOKEN }}
+          token: ${{ secrets.SUBMODULE_TOKEN || secrets.GITHUB_TOKEN }}
       - name: Set up Node.js
         uses: actions/setup-node@main
         with:
@@ -28,7 +29,7 @@ jobs:
       - name: Install dependencies
         run: npm install
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.PACKAGE_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.PACKAGE_TOKEN || secrets.GITHUB_TOKEN }}
       - name: Install Puppeteer Chrome
         run: |
           node node_modules/puppeteer/install.mjs
@@ -57,4 +58,5 @@ jobs:
           path: |
             CHANGELOG.md
             rulesets
+            stash
             dist

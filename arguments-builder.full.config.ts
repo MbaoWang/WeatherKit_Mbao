@@ -145,16 +145,27 @@ const nextHourProvider: Arg = {
 export const nextHour = [nextHourProvider];
 export const nextHourFull = [nextHourProvider];
 
+const airQualityAutoRegions: Arg = {
+    key: "AirQuality.Auto.Regions",
+    name: "[空气质量 - 自动选源] 地区映射",
+    defaultValue: "TW:MOENV,CN:ColorfulClouds,HK:QWeather,MO:QWeather",
+    type: "string",
+    placeholder: "TW:MOENV,CN:ColorfulClouds,HK:QWeather,MO:QWeather",
+    description: "按地区代码自动选择空气质量数据源（格式：地区:来源，逗号分隔；支持 MOENV / ColorfulClouds / ColorfulCloudsUS / ColorfulCloudsCN / QWeather / WAQI / Calculate / WeatherKit）。",
+};
+
 const airQualityCurrentPollutantsProvider: Arg = {
     key: "AirQuality.Current.Pollutants.Provider",
     name: "[今日污染物] 数据源",
-    defaultValue: "ColorfulClouds",
+    defaultValue: "Auto",
     type: "string",
     options: [
+        { key: "Auto", label: "按地区自动选择（台湾使用环境部官网）" },
+        { key: "MOENV", label: "台湾环境部空气品质监测网" },
         { key: "ColorfulClouds", label: "彩云天气" },
         { key: "QWeather", label: "和风天气" },
     ],
-    description: "使用选定的数据源填补污染物数据。",
+    description: "使用选定的数据源填补或替换污染物数据；选择自动时将依据所在地区切换。",
 };
 
 const airQualityCurrentPollutantsUnitsReplace: Arg = {
@@ -219,15 +230,18 @@ const airQualityCurrentIndexReplace: Arg = {
 const airQualityCurrentIndexProvider: Arg = {
     key: "AirQuality.Current.Index.Provider",
     name: "[今日空气指数] 数据源",
-    defaultValue: "Calculate",
+    defaultValue: "Auto",
     type: "string",
     options: [
+        { key: "Auto", label: "按地区自动选择（台湾使用环境部官网）" },
+        { key: "MOENV", label: "台湾环境部空气品质监测网（官方 AQI）" },
         { key: "Calculate", label: "iRingo内置算法" },
         { key: "ColorfulCloudsUS", label: "彩云天气（美标，18年9月版）" },
         { key: "ColorfulCloudsCN", label: "彩云天气（国标，12年2月版）" },
         { key: "QWeather", label: "和风天气（国标，12年2月版）" },
+        { key: "WAQI", label: "World Air Quality Index（WAQI）" },
     ],
-    description: "使用选定的数据源填补和替换空气质量指数。",
+    description: "使用选定的数据源填补和替换空气质量指数；选择自动时将依据地区自动切换。",
 };
 
 const airQualityCurrentIndexForceCNPrimaryPollutants: Arg = {
@@ -238,7 +252,7 @@ const airQualityCurrentIndexForceCNPrimaryPollutants: Arg = {
     description: "忽略国标（HJ 633—2012）的AQI > 50规定，始终将IAQI最大的空气污染物作为主要污染物。",
 };
 
-const airQualityCurrentFull = [airQualityCurrentPollutantsProvider, airQualityCurrentPollutantsUnitsReplace, airQualityCurrentPollutantsUnitsMode, airQualityCurrentIndexReplace, airQualityCurrentIndexProvider, airQualityCurrentIndexForceCNPrimaryPollutants];
+const airQualityCurrentFull = [airQualityAutoRegions, airQualityCurrentPollutantsProvider, airQualityCurrentPollutantsUnitsReplace, airQualityCurrentPollutantsUnitsMode, airQualityCurrentIndexReplace, airQualityCurrentIndexProvider, airQualityCurrentIndexForceCNPrimaryPollutants];
 
 export const airQuality = [airQualityCurrentPollutantsProvider];
 
@@ -262,9 +276,11 @@ const airQualityComparisonYesterdayPollutantsProvider: Arg = {
 const airQualityComparisonYesterdayIndexProvider: Arg = {
     key: "AirQuality.Comparison.Yesterday.IndexProvider",
     name: "[昨日空气指数] 数据源",
-    defaultValue: "ColorfulCloudsUS",
+    defaultValue: "Auto",
     type: "string",
     options: [
+        { key: "Auto", label: "按地区自动选择（台湾使用环境部官网）" },
+        { key: "MOENV", label: "台湾环境部空气品质监测网" },
         { key: "Calculate", label: "iRingo内置算法" },
         { key: "ColorfulCloudsUS", label: "彩云天气（美标，18年9月版）" },
         { key: "ColorfulCloudsCN", label: "彩云天气（国标，12年2月版）" },
@@ -311,6 +327,14 @@ export const calculate = [calculateAlgorithm];
 export const calculateFull = [calculateAlgorithm, calculateAllowOverRange];
 
 export const api: Arg[] = [
+    {
+        key: "API.MOENV.Token",
+        name: "[API] 台湾环境部开放资料 API Key（选填）",
+        defaultValue: "",
+        type: "string",
+        placeholder: "留空即自动使用免密钥的官方空气品质监测网",
+        description: "台湾环境部环境资料开放平臺（data.moenv.gov.tw）API 金钥；留空时将自动使用免金钥的官方空气品质监测网（airtw.moenv.gov.tw）。",
+    },
     {
         key: "API.ColorfulClouds.Token",
         name: "[API] 彩云天气令牌",

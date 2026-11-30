@@ -43,7 +43,27 @@
         "items": [{ "key": "WeatherKit", "label": "WeatherKit（不添加）" }, { "key": "ColorfulClouds", "label": "彩云天气" }, { "key": "QWeather", "label": "和风天气" }],
         "desc": "使用选定的数据源填充未来一小时降水强度的数据。"
     },
-    { "id": "@iRingo.WeatherKit.Settings.AirQuality.Current.Pollutants.Provider", "name": "[今日污染物] 数据源", "type": "selects", "val": "ColorfulClouds", "items": [{ "key": "ColorfulClouds", "label": "彩云天气" }, { "key": "QWeather", "label": "和风天气" }], "desc": "使用选定的数据源填补污染物数据。" },
+    {
+        "id": "@iRingo.WeatherKit.Settings.AirQuality.Auto.Regions",
+        "name": "[空气质量 - 自动选源] 地区映射",
+        "type": "text",
+        "val": "TW:MOENV,CN:ColorfulClouds,HK:QWeather,MO:QWeather",
+        "placeholder": "TW:MOENV,CN:ColorfulClouds,HK:QWeather,MO:QWeather",
+        "desc": "按地区代码自动选择空气质量数据源（格式：地区:来源，逗号分隔；支持 MOENV / ColorfulClouds / ColorfulCloudsUS / ColorfulCloudsCN / QWeather / WAQI / Calculate / WeatherKit）。"
+    },
+    {
+        "id": "@iRingo.WeatherKit.Settings.AirQuality.Current.Pollutants.Provider",
+        "name": "[今日污染物] 数据源",
+        "type": "selects",
+        "val": "Auto",
+        "items": [
+            { "key": "Auto", "label": "按地区自动选择（台湾使用环境部官网）" },
+            { "key": "MOENV", "label": "台湾环境部空气品质监测网" },
+            { "key": "ColorfulClouds", "label": "彩云天气" },
+            { "key": "QWeather", "label": "和风天气" }
+        ],
+        "desc": "使用选定的数据源填补或替换污染物数据；选择自动时将依据所在地区切换。"
+    },
     {
         "id": "@iRingo.WeatherKit.Settings.AirQuality.Current.Pollutants.Units.Replace",
         "name": "[今日污染物 - 单位转换] 替换目标",
@@ -99,9 +119,17 @@
         "id": "@iRingo.WeatherKit.Settings.AirQuality.Current.Index.Provider",
         "name": "[今日空气指数] 数据源",
         "type": "selects",
-        "val": "Calculate",
-        "items": [{ "key": "Calculate", "label": "iRingo内置算法" }, { "key": "ColorfulCloudsUS", "label": "彩云天气（美标，18年9月版）" }, { "key": "ColorfulCloudsCN", "label": "彩云天气（国标，12年2月版）" }, { "key": "QWeather", "label": "和风天气（国标，12年2月版）" }],
-        "desc": "使用选定的数据源填补和替换空气质量指数。"
+        "val": "Auto",
+        "items": [
+            { "key": "Auto", "label": "按地区自动选择（台湾使用环境部官网）" },
+            { "key": "MOENV", "label": "台湾环境部空气品质监测网（官方 AQI）" },
+            { "key": "Calculate", "label": "iRingo内置算法" },
+            { "key": "ColorfulCloudsUS", "label": "彩云天气（美标，18年9月版）" },
+            { "key": "ColorfulCloudsCN", "label": "彩云天气（国标，12年2月版）" },
+            { "key": "QWeather", "label": "和风天气（国标，12年2月版）" },
+            { "key": "WAQI", "label": "World Air Quality Index（WAQI）" }
+        ],
+        "desc": "使用选定的数据源填补和替换空气质量指数；选择自动时将依据地区自动切换。"
     },
     { "id": "@iRingo.WeatherKit.Settings.AirQuality.Current.Index.ForceCNPrimaryPollutants", "name": "[今日空气指数] 强制主要污染物", "type": "boolean", "val": true, "desc": "忽略国标（HJ 633—2012）的AQI > 50规定，始终将IAQI最大的空气污染物作为主要污染物。" },
     { "id": "@iRingo.WeatherKit.Settings.AirQuality.Comparison.ReplaceWhenCurrentChange", "name": "[空气质量 - 对比昨日] 变化时替换", "type": "boolean", "val": false, "desc": "即使已有对比昨日数据，当今日空气质量指数发生变化时，替换对比昨日数据。" },
@@ -110,8 +138,15 @@
         "id": "@iRingo.WeatherKit.Settings.AirQuality.Comparison.Yesterday.IndexProvider",
         "name": "[昨日空气指数] 数据源",
         "type": "selects",
-        "val": "ColorfulCloudsUS",
-        "items": [{ "key": "Calculate", "label": "iRingo内置算法" }, { "key": "ColorfulCloudsUS", "label": "彩云天气（美标，18年9月版）" }, { "key": "ColorfulCloudsCN", "label": "彩云天气（国标，12年2月版）" }, { "key": "QWeather", "label": "和风天气（国标，12年2月版）" }],
+        "val": "Auto",
+        "items": [
+            { "key": "Auto", "label": "按地区自动选择（台湾使用环境部官网）" },
+            { "key": "MOENV", "label": "台湾环境部空气品质监测网" },
+            { "key": "Calculate", "label": "iRingo内置算法" },
+            { "key": "ColorfulCloudsUS", "label": "彩云天气（美标，18年9月版）" },
+            { "key": "ColorfulCloudsCN", "label": "彩云天气（国标，12年2月版）" },
+            { "key": "QWeather", "label": "和风天气（国标，12年2月版）" }
+        ],
         "desc": "用来和今日空气质量指数对比的数据。"
     },
     {
@@ -136,6 +171,7 @@
         "desc": "使用内置算法，通过污染物数据本地计算空气指数。InstantCast源自于WAQI，美标版本使用了WAQI的臭氧标准。"
     },
     { "id": "@iRingo.WeatherKit.Settings.AirQuality.Calculate.AllowOverRange", "name": "[iRingo内置算法] 允许指数超标", "type": "boolean", "val": true, "desc": "允许美标和国标的指数超过500。超过500时，指示颜色的小圆点会消失。" },
+    { "id": "@iRingo.WeatherKit.Settings.API.MOENV.Token", "name": "[API] 台湾环境部开放资料 API Key（选填）", "type": "text", "val": "", "desc": "台湾环境部环境资料开放平臺（data.moenv.gov.tw）API 金钥；留空时将自动使用免金钥的官方空气品质监测网（airtw.moenv.gov.tw）。", "placeholder": "留空即自动使用免密钥的官方空气品质监测网" },
     { "id": "@iRingo.WeatherKit.Settings.API.ColorfulClouds.Token", "name": "[API] 彩云天气令牌", "type": "text", "val": "", "desc": "彩云天气 API 令牌", "placeholder": "123456789123456789abcdefghijklmnopqrstuv" },
     { "id": "@iRingo.WeatherKit.Settings.API.QWeather.Host", "name": "[API] 和风天气主机", "type": "text", "val": "devapi.qweather.com", "desc": "和风天气 API 使用的主机名", "placeholder": "devapi.qweather.com" },
     { "id": "@iRingo.WeatherKit.Settings.API.QWeather.Token", "name": "[API] 和风天气令牌", "type": "text", "val": "", "desc": "和风天气 API 令牌", "placeholder": "123456789123456789abcdefghijklmnopqrstuv" },

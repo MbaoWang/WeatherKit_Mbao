@@ -8,6 +8,7 @@ on:
 permissions:
   actions: read
   contents: write
+  packages: read
 
 jobs:
   build:
@@ -28,5 +29,6 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           files: |
             rulesets/*
+            stash/*
             dist/*
           make_latest: "true"

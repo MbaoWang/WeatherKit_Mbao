@@ -85,6 +85,14 @@ export interface Settings {
         Provider?: "WeatherKit" | "ColorfulClouds" | "QWeather";
     };
     AirQuality?: {
+        Auto?: {
+            /**
+             * [空气质量 - 自动选源] 地区映射
+             *
+             * @defaultValue "TW:MOENV,CN:ColorfulClouds,HK:QWeather,MO:QWeather"
+             */
+            Regions?: string | string[] | Record<string, string>;
+        };
         Current?: {
             /**
              * [空气质量 - 今日] 填补地区
@@ -103,12 +111,14 @@ export interface Settings {
                  * @remarks
                  *
                  * Possible values:
+                 * - `'Auto'` - 按地区自动选择（台湾使用环境部官网）
+                 * - `'MOENV'` - 台湾环境部空气品质监测网
                  * - `'ColorfulClouds'` - 彩云天气
                  * - `'QWeather'` - 和风天气
                  *
-                 * @defaultValue "ColorfulClouds"
+                 * @defaultValue "Auto"
                  */
-                Provider?: "ColorfulClouds" | "QWeather";
+                Provider?: "Auto" | "MOENV" | "ColorfulClouds" | "QWeather";
                 Units?: {
                     /**
                      * [今日污染物 - 单位转换] 替换目标
@@ -186,14 +196,17 @@ export interface Settings {
                  * @remarks
                  *
                  * Possible values:
+                 * - `'Auto'` - 按地区自动选择（台湾使用环境部官网）
+                 * - `'MOENV'` - 台湾环境部空气品质监测网（官方 AQI）
                  * - `'Calculate'` - iRingo内置算法
                  * - `'ColorfulCloudsUS'` - 彩云天气（美标，18年9月版）
                  * - `'ColorfulCloudsCN'` - 彩云天气（国标，12年2月版）
                  * - `'QWeather'` - 和风天气（国标，12年2月版）
+                 * - `'WAQI'` - World Air Quality Index（WAQI）
                  *
-                 * @defaultValue "Calculate"
+                 * @defaultValue "Auto"
                  */
-                Provider?: "Calculate" | "ColorfulCloudsUS" | "ColorfulCloudsCN" | "QWeather";
+                Provider?: "Auto" | "MOENV" | "Calculate" | "ColorfulCloudsUS" | "ColorfulCloudsCN" | "QWeather" | "WAQI";
                 /**
                  * [今日空气指数] 强制主要污染物
                  *
@@ -243,14 +256,16 @@ export interface Settings {
                  * @remarks
                  *
                  * Possible values:
+                 * - `'Auto'` - 按地区自动选择（台湾使用环境部官网）
+                 * - `'MOENV'` - 台湾环境部空气品质监测网
                  * - `'Calculate'` - iRingo内置算法
                  * - `'ColorfulCloudsUS'` - 彩云天气（美标，18年9月版）
                  * - `'ColorfulCloudsCN'` - 彩云天气（国标，12年2月版）
                  * - `'QWeather'` - 和风天气（国标，12年2月版）
                  *
-                 * @defaultValue "ColorfulCloudsUS"
+                 * @defaultValue "Auto"
                  */
-                IndexProvider?: "Calculate" | "ColorfulCloudsUS" | "ColorfulCloudsCN" | "QWeather";
+                IndexProvider?: "Auto" | "MOENV" | "Calculate" | "ColorfulCloudsUS" | "ColorfulCloudsCN" | "QWeather";
             };
         };
         Calculate?: {
@@ -289,6 +304,14 @@ export interface Settings {
         };
     };
     API?: {
+        MOENV?: {
+            /**
+             * [API] 台湾环境部开放资料 API Key（选填）
+             *
+             * @defaultValue ""
+             */
+            Token?: string;
+        };
         ColorfulClouds?: {
             /**
              * [API] 彩云天气令牌

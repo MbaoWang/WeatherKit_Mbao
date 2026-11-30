@@ -343,7 +343,7 @@ export default class AirQuality {
         const pollutants = injectedPollutants?.metadata && !injectedPollutants.metadata.temporarilyUnavailable ? injectedPollutants.pollutants : airQuality?.pollutants;
         Console.info("✅ ConvertPollutants");
         if (replaceUnits.includes(scaleName)) {
-            if (isIndexInjected && Settings?.AirQuality?.Current?.Index?.Provider === "Calculate" && unitsMode === "Scale") {
+            if (isIndexInjected && (Settings?.AirQuality?.Current?.Index?.Provider === "Calculate" || injectedIndex?.metadata?.providerName === "iRingo") && unitsMode === "Scale") {
                 Console.info("ConvertPollutants", `Use pollutants from iRingo`);
                 return injectedIndex.pollutants;
             } else {
